@@ -17,6 +17,8 @@
       --surface: #161b22;
       --accent: #f0b429;
       --accent-fg: #0d1117;
+      --ok: #3fb950;
+      --err: #f85149;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
     }
@@ -28,7 +30,8 @@
     html, body {
       margin: 0;
       padding: 0;
-      background: transparent;
+      background: radial-gradient(1200px 600px at 10% -10%, #1c2333 0%, transparent 60%), #0b0f14;
+      min-height: 100vh;
       color: var(--fg-term);
       font-family: var(--font-sans);
       font-size: 15px;
@@ -36,7 +39,7 @@
     }
 
     .demo-section {
-      max-width: 1200px;
+      max-width: 1440px;
       margin: 0 auto;
       padding: 24px 16px;
     }
@@ -47,8 +50,8 @@
 
     .demo-header h1 {
       margin: 0 0 6px 0;
-      font-size: 1.35rem;
-      font-weight: 600;
+      font-size: 1.6rem;
+      font-weight: 700;
       letter-spacing: -0.01em;
     }
 
@@ -61,7 +64,7 @@
 
     .demo-grid {
       display: grid;
-      grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+      grid-template-columns: minmax(0, 1fr) 340px;
       gap: 20px;
       align-items: start;
     }
@@ -69,7 +72,8 @@
     .terminal-card {
       background: var(--bg-term);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
+      box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(240, 180, 41, 0.04);
       overflow: hidden;
       position: relative;
     }
@@ -99,6 +103,35 @@
       background: #484f58;
       display: inline-block;
     }
+
+    .terminal-dot:nth-child(1) { background: #ff5f57; }
+    .terminal-dot:nth-child(2) { background: #febc2e; }
+    .terminal-dot:nth-child(3) { background: #28c840; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+      margin-right: 10px;
+      font-size: 11px;
+      color: var(--fg-muted);
+    }
+
+    .status-pill::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #484f58;
+    }
+
+    .status-pill[data-state="live"] { color: var(--ok); }
+    .status-pill[data-state="live"]::before { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+    .status-pill[data-state="connecting"]::before { background: var(--accent); animation: pulse 1s infinite; }
+    .status-pill[data-state="ended"]::before { background: var(--err); }
+
+    @keyframes pulse { 50% { opacity: 0.3; } }
 
     .terminal-title {
       overflow: hidden;
@@ -132,7 +165,8 @@
 
     .terminal-stage {
       position: relative;
-      height: 460px;
+      height: min(620px, 72vh);
+      min-height: 420px;
       padding: 10px 12px;
       background: var(--bg-term);
     }
@@ -250,6 +284,15 @@
       border-radius: 8px;
       background: var(--surface);
       padding: 10px 12px;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+
+    .scenario-item:hover {
+      border-color: #484f58;
+    }
+
+    .scenario-item.active {
+      border-color: var(--accent);
     }
 
     .scenario-top {
@@ -386,7 +429,8 @@
 
     @media (max-width: 640px) {
       .terminal-stage {
-        height: 360px;
+        height: 380px;
+        min-height: 0;
       }
 
       .mobile-note {
@@ -412,6 +456,7 @@
               <span class="terminal-dot"></span>
             </div>
             <span class="terminal-title" id="session-title">inventrack — session idle</span>
+            <span class="status-pill" id="status-pill" data-state="idle">idle</span>
             <button type="button" class="btn-text" id="reset-btn" aria-label="Reset session">Reset</button>
           </div>
 
@@ -467,7 +512,7 @@ Select [0-9, h]: _</pre>
 
     <footer class="demo-footer">
       <span>Sandboxed · SQLite · resets on close · 10 min</span>
-      <a href="https://github.com/akashch1013/InvenTrack-CPP" target="_blank" rel="noopener noreferrer">C++17 · SQLite · GitHub ↗</a>
+      <a href="https://github.com/akashch1512/InvenTrack-CPP" target="_blank" rel="noopener noreferrer">C++17 · SQLite · GitHub ↗</a>
     </footer>
   </main>
 
@@ -536,12 +581,18 @@ Select [0-9, h]: _</pre>
         rows: 30,
         cursorBlink: true,
         fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-        fontSize: 14,
-        lineHeight: 1.35,
+        fontSize: 13,
+        lineHeight: 1.25,
+        scrollback: 2000,
         theme: {
           background: '#0d1117',
           foreground: '#e6edf3',
-          cursor: '#f0b429'
+          cursor: '#f0b429',
+          selectionBackground: '#264f78',
+          black: '#484f58', red: '#ff7b72', green: '#3fb950', yellow: '#f0b429',
+          blue: '#58a6ff', magenta: '#bc8cff', cyan: '#39c5cf', white: '#b1bac4',
+          brightBlack: '#6e7681', brightRed: '#ffa198', brightGreen: '#56d364', brightYellow: '#f8d66d',
+          brightBlue: '#79c0ff', brightMagenta: '#d2a8ff', brightCyan: '#56d4dd', brightWhite: '#ffffff'
         }
       });
 
@@ -558,6 +609,16 @@ Select [0-9, h]: _</pre>
 
       function randomSessionId() {
         return Math.floor(0x1000 + Math.random() * 0xefff).toString(16);
+      }
+
+      const statusEl = document.getElementById('status-pill');
+      function setStatus(state) {
+        statusEl.dataset.state = state;
+        statusEl.textContent = state;
+      }
+
+      function setRunDisabled(disabled) {
+        document.querySelectorAll('.btn-run, .chip-btn').forEach(function (b) { b.disabled = disabled; });
       }
 
       function showOverlay(name) {
@@ -589,6 +650,7 @@ Select [0-9, h]: _</pre>
         sessionId = randomSessionId();
         titleEl.textContent = 'inventrack — session ' + sessionId;
         showOverlay('none');
+        setStatus('connecting');
         term.reset();
         term.writeln('Starting a private session\u2026');
 
@@ -600,6 +662,7 @@ Select [0-9, h]: _</pre>
 
         ws.addEventListener('open', function () {
           fitAddon.fit();
+          setStatus('live');
           ws.send(JSON.stringify({ AuthToken: '', columns: term.cols, rows: term.rows }));
           term.focus();
           if (typeof afterOpen === 'function') {
@@ -630,6 +693,9 @@ Select [0-9, h]: _</pre>
             return;
           }
           titleEl.textContent = 'inventrack — session ended';
+          setStatus('ended');
+          scenarioRunning = false;
+          setRunDisabled(false);
           showOverlay(hasReceivedOutput ? 'ended' : 'busy');
         });
       }
@@ -658,6 +724,7 @@ Select [0-9, h]: _</pre>
       async function runScenario(scenario) {
         if (scenarioRunning) return;
         scenarioRunning = true;
+        setRunDisabled(true);
         document.querySelectorAll('.scenario-item, .chip-btn').forEach(function (el) {
           el.classList.toggle('active', Number(el.dataset.id) === scenario.id);
         });
@@ -668,6 +735,7 @@ Select [0-9, h]: _</pre>
           const itemEl = document.querySelector('.scenario-item[data-id="' + scenario.id + '"] .scenario-done');
           if (itemEl) itemEl.textContent = '✓';
           scenarioRunning = false;
+          setRunDisabled(false);
         };
 
         if (!ws || ws.readyState !== WebSocket.OPEN) {
