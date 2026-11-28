@@ -1,0 +1,37 @@
+# Docs for the Azure Web Apps Deploy action: https://go.microsoft.com/fwlink/?linkid=2134798
+# More GitHub Actions for Azure: https://go.microsoft.com/fwlink/?linkid=2135048
+
+name: Azure App Service - inventrack-cpp-d9827a74(Production), Build and deploy container app
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    # checkout the repo
+    - name: 'Checkout Github Action'
+      uses: actions/checkout@master
+
+
+    - uses: azure/docker-login@v1
+      with:
+        login-server: https://inventrackakash.azurecr.io/
+        username: ${{ secrets.AZUREAPPSERVICE_CONTAINERUSERNAME_056E0BCB5ECB46A590B36A1B8B9AFF4F }}
+        password: ${{ secrets.AZUREAPPSERVICE_CONTAINERPASSWORD_BC85D3029AAC4D7B9471536A67686F11 }}
+
+    - run: |
+        docker build . -t inventrackakash.azurecr.io/${{ secrets.AZUREAPPSERVICE_CONTAINERUSERNAME_056E0BCB5ECB46A590B36A1B8B9AFF4F }}/inventrackakash.azurecr.io/inventrackakash:latest:${{ github.sha }}
+        docker push inventrackakash.azurecr.io/${{ secrets.AZUREAPPSERVICE_CONTAINERUSERNAME_056E0BCB5ECB46A590B36A1B8B9AFF4F }}/inventrackakash.azurecr.io/inventrackakash:latest:${{ github.sha }}
+
+    - uses: azure/webapps-deploy@v2
+      with:
+        app-name: inventrack-cpp-d9827a74
+        slot-name: Production
+        publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_4584C4970BC342299ACB62FE463CB0B7 }}
+        images: inventrackakash.azurecr.io/${{ secrets.AZUREAPPSERVICE_CONTAINERUSERNAME_056E0BCB5ECB46A590B36A1B8B9AFF4F }}/inventrackakash.azurecr.io/inventrackakash:latest:${{ github.sha }}
+
