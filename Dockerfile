@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     libpq-dev \
     libpqxx-dev \
+    libsqlite3-dev \
     ca-certificates \
     git \
     && rm -rf /var/lib/apt/lists/*
@@ -28,6 +29,7 @@ RUN cmake -B build -S . \
     -DCMAKE_BUILD_TYPE=Release \
     -DSTOREFORGE_BUILD_TESTS=OFF \
     -DSTOREFORGE_ENABLE_POSTGRES=ON \
+    -DSTOREFORGE_ENABLE_SQLITE=ON \
     && cmake --build build --config Release -j$(nproc)
 
 # Stage 2: Minimal Runtime Image
@@ -35,10 +37,11 @@ FROM ubuntu:22.04 AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install only shared runtime libraries for PostgreSQL and libpqxx
+# Install only shared runtime libraries for PostgreSQL, libpqxx and SQLite3
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     libpqxx-6.4 \
+    libsqlite3-0 \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 

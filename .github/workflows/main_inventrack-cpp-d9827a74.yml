@@ -30,10 +30,9 @@ jobs:
         docker push inventrackakash.azurecr.io/inventrack-demo:${{ github.sha }}
         docker push inventrackakash.azurecr.io/inventrack-demo:latest
 
-    - uses: azure/webapps-deploy@v2
+    - uses: azure/webapps-deploy@v3
       with:
         app-name: inventrack-cpp-d9827a74
-        slot-name: Production
         publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_4584C4970BC342299ACB62FE463CB0B7 }}
         images: inventrackakash.azurecr.io/inventrack-demo:${{ github.sha }}
 
