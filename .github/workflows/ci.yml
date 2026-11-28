@@ -46,7 +46,7 @@ jobs:
       - name: Install System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake build-essential pkg-config libpq-dev libpqxx-dev ${{ matrix.compiler.install_pkg }} postgresql-client
+          sudo apt-get install -y cmake build-essential pkg-config libpq-dev libpqxx-dev libsqlite3-dev ${{ matrix.compiler.install_pkg }} postgresql-client
 
       - name: Apply Database Schema and Seed Data
         env:

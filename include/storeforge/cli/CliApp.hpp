@@ -31,7 +31,9 @@ private:
     void handlePosBilling(std::istream& in, std::ostream& out);
     void handleRestock(std::istream& in, std::ostream& out);
     void handleWriteOff(std::istream& in, std::ostream& out);
+    void handleAddItem(std::istream& in, std::ostream& out);
     void handleVendors(std::ostream& out) const;
+    void handleAddVendor(std::istream& in, std::ostream& out);
     void handleAnalytics(std::ostream& out) const;
     void handleAuditLogs(std::ostream& out) const;
 

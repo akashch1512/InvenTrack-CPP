@@ -1,13 +1,161 @@
 #include "storeforge/cli/CliApp.hpp"
 #include "storeforge/cli/TablePrinter.hpp"
 #include "storeforge/core/Exceptions.hpp"
+#include "storeforge/domain/StandardCommodity.hpp"
 #include "storeforge/domain/PerishableGood.hpp"
 #include "storeforge/domain/WarrantyItem.hpp"
+#include <cctype>
+#include <cmath>
 #include <iostream>
+#include <optional>
 #include <sstream>
-#include <limits>
+#include <string>
 
 namespace storeforge::cli {
+
+namespace {
+
+std::string trim(const std::string& s) {
+    size_t start = 0;
+    while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) {
+        ++start;
+    }
+    size_t end = s.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1]))) {
+        --end;
+    }
+    return s.substr(start, end - start);
+}
+
+bool readLine(std::istream& in, std::string& outLine) {
+    if (!std::getline(in, outLine)) {
+        return false;
+    }
+    outLine = trim(outLine);
+    return true;
+}
+
+std::optional<int> parseInt(const std::string& s) {
+    if (s.empty()) {
+        return std::nullopt;
+    }
+    try {
+        size_t pos = 0;
+        int val = std::stoi(s, &pos, 10);
+        if (pos != s.size()) {
+            return std::nullopt;
+        }
+        return val;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::optional<int64_t> parseInt64(const std::string& s) {
+    if (s.empty()) {
+        return std::nullopt;
+    }
+    try {
+        size_t pos = 0;
+        long long val = std::stoll(s, &pos, 10);
+        if (pos != s.size()) {
+            return std::nullopt;
+        }
+        return static_cast<int64_t>(val);
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::optional<double> parseDouble(const std::string& s) {
+    if (s.empty()) {
+        return std::nullopt;
+    }
+    try {
+        size_t pos = 0;
+        double val = std::stod(s, &pos);
+        if (pos != s.size() || !std::isfinite(val)) {
+            return std::nullopt;
+        }
+        return val;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::optional<int> promptInt(std::istream& in, std::ostream& out, const std::string& prompt,
+                             int minVal, int maxVal, std::optional<int> defaultVal = std::nullopt) {
+    while (true) {
+        out << prompt;
+        std::string line;
+        if (!readLine(in, line)) {
+            return std::nullopt;
+        }
+        if (line.empty() && defaultVal.has_value()) {
+            return defaultVal;
+        }
+        auto val = parseInt(line);
+        if (val.has_value() && *val >= minVal && *val <= maxVal) {
+            return val;
+        }
+        out << TablePrinter::red("Invalid input. Enter a whole number between " +
+                                 std::to_string(minVal) + " and " + std::to_string(maxVal) + ".\n");
+    }
+}
+
+std::optional<int64_t> promptInt64(std::istream& in, std::ostream& out, const std::string& prompt,
+                                 int64_t minVal, std::optional<int64_t> defaultVal = std::nullopt) {
+    while (true) {
+        out << prompt;
+        std::string line;
+        if (!readLine(in, line)) {
+            return std::nullopt;
+        }
+        if (line.empty() && defaultVal.has_value()) {
+            return defaultVal;
+        }
+        auto val = parseInt64(line);
+        if (val.has_value() && *val >= minVal) {
+            return val;
+        }
+        out << TablePrinter::red("Invalid input. Enter a number >= " + std::to_string(minVal) + ".\n");
+    }
+}
+
+std::optional<double> promptDouble(std::istream& in, std::ostream& out, const std::string& prompt,
+                                   double minVal, std::optional<double> defaultVal = std::nullopt) {
+    while (true) {
+        out << prompt;
+        std::string line;
+        if (!readLine(in, line)) {
+            return std::nullopt;
+        }
+        if (line.empty() && defaultVal.has_value()) {
+            return defaultVal;
+        }
+        auto val = parseDouble(line);
+        if (val.has_value() && *val >= minVal) {
+            return val;
+        }
+        out << TablePrinter::red("Invalid amount. Enter a number >= 0.\n");
+    }
+}
+
+std::optional<std::string> promptNonEmpty(std::istream& in, std::ostream& out, const std::string& prompt) {
+    while (true) {
+        out << prompt;
+        std::string line;
+        if (!readLine(in, line)) {
+            return std::nullopt;
+        }
+        if (!line.empty()) {
+            return line;
+        }
+        out << TablePrinter::red("Value cannot be empty.\n");
+    }
+}
+
+} // namespace
 
 CliApp::CliApp(std::shared_ptr<service::InventoryService> inventoryService,
                std::shared_ptr<service::BillingService> billingService,
@@ -22,21 +170,23 @@ void CliApp::displayBanner(std::ostream& out) const {
     out << "\n"
         << TablePrinter::cyan("=======================================================================\n")
         << TablePrinter::bold("   STOREFORGE  -  Enterprise Retail Inventory & POS Billing System   \n")
-        << TablePrinter::dim("               Modern C++17 Architecture with PostgreSQL Backend       \n")
+        << TablePrinter::dim("     InvenTrack · SQLite session · data resets when you close the tab  \n")
         << TablePrinter::cyan("=======================================================================\n\n");
 }
 
 void CliApp::displayMainMenu(std::ostream& out) const {
-    out << TablePrinter::bold("\n--- Main Operational Menu ---\n")
-        << "  " << TablePrinter::yellow("1.") << " Inventory Catalog & Stock Overview\n"
-        << "  " << TablePrinter::yellow("2.") << " POS Billing & Customer Checkout\n"
-        << "  " << TablePrinter::yellow("3.") << " Stock Replenishment (Restock)\n"
-        << "  " << TablePrinter::yellow("4.") << " Stock Write-Off (Damage / Spoilage)\n"
-        << "  " << TablePrinter::yellow("5.") << " Vendor Directory\n"
-        << "  " << TablePrinter::yellow("6.") << " Analytics & Intelligence Reports\n"
-        << "  " << TablePrinter::yellow("7.") << " Inventory Audit Trail\n"
-        << "  " << TablePrinter::yellow("8.") << " Exit System\n"
-        << TablePrinter::cyan("\nEnter selection [1-8]: ");
+    out << TablePrinter::bold("--- Main Menu ---\n")
+        << "  " << TablePrinter::yellow("1") << " Inventory   "
+        << TablePrinter::yellow("2") << " New sale (POS)   "
+        << TablePrinter::yellow("3") << " Restock   "
+        << TablePrinter::yellow("4") << " Write-off\n"
+        << "  " << TablePrinter::yellow("5") << " Add item    "
+        << TablePrinter::yellow("6") << " Vendors          "
+        << TablePrinter::yellow("7") << " Add vendor "
+        << TablePrinter::yellow("8") << " Analytics\n"
+        << "  " << TablePrinter::yellow("9") << " Audit log   "
+        << TablePrinter::yellow("h") << " Help             "
+        << TablePrinter::yellow("0") << " Exit\n";
 }
 
 void CliApp::handleListInventory(std::ostream& out) const {
@@ -127,28 +277,40 @@ void CliApp::handlePosBilling(std::istream& in, std::ostream& out) {
     service::CheckoutRequest request;
     request.operatorId = "POS-TERMINAL-01";
 
-    out << "Enter Customer Name [or press Enter for 'Walk-in Customer']: ";
+    out << "Enter Customer Name [Walk-in Customer]: ";
     std::string custName;
-    if (std::getline(in, custName) && !custName.empty()) {
+    if (!readLine(in, custName)) {
+        return;
+    }
+    if (!custName.empty()) {
         request.customerName = custName;
     }
 
     out << "Enter Customer Phone (optional): ";
     std::string custPhone;
-    std::getline(in, custPhone);
+    if (!readLine(in, custPhone)) {
+        return;
+    }
     request.customerPhone = custPhone;
 
     out << "\n--- Add Cart Items (type 'DONE' when finished) ---\n";
     while (true) {
         out << "Enter SKU (or 'DONE'): ";
         std::string skuInput;
-        if (!(in >> skuInput) || skuInput == "DONE" || skuInput == "done") {
+        if (!readLine(in, skuInput)) {
+            return;
+        }
+        if (skuInput == "DONE" || skuInput == "done") {
             break;
+        }
+        if (skuInput.empty()) {
+            out << TablePrinter::red("SKU cannot be empty. Type 'DONE' to finish.\n");
+            continue;
         }
 
         auto itemOpt = inventoryService_->getItemBySku(core::SKU(skuInput));
         if (!itemOpt.has_value()) {
-            out << TablePrinter::red("Error: Product with SKU '" + skuInput + "' not found!\n");
+            out << TablePrinter::red("Error: Product with SKU '" + skuInput + "' not found.\n");
             continue;
         }
 
@@ -160,35 +322,32 @@ void CliApp::handlePosBilling(std::istream& in, std::ostream& out) {
             out << TablePrinter::red("Warning: Item is marked UNSELLABLE (expired or out of stock).\n");
         }
 
-        out << "Enter Quantity to purchase: ";
-        int qty = 0;
-        if (!(in >> qty) || qty <= 0) {
-            out << TablePrinter::red("Invalid quantity.\n");
-            in.clear();
-            in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            continue;
+        auto qty = promptInt(in, out, "Enter Quantity to purchase: ", 1, 1000000);
+        if (!qty.has_value()) {
+            return;
         }
 
-        request.items.push_back({core::SKU(skuInput), qty});
-        out << TablePrinter::green("Added " + std::to_string(qty) + "x " + item.getName() + " to cart.\n");
+        request.items.push_back({core::SKU(skuInput), *qty});
+        out << TablePrinter::green("Added " + std::to_string(*qty) + "x " + item.getName() + " to cart.\n");
     }
-
-    in.ignore(std::numeric_limits<std::streamsize>::max(), '\n'); // Clear newline
 
     if (request.items.empty()) {
         out << TablePrinter::yellow("Cart is empty. Transaction cancelled.\n");
         return;
     }
 
-    out << "\nSelect Payment Method (1=Cash, 2=Credit Card, 3=Debit Card, 4=UPI/Digital): ";
-    int pChoice = 1;
-    if (in >> pChoice) {
-        if (pChoice == 2) request.paymentMethod = core::PaymentMethod::CreditCard;
-        else if (pChoice == 3) request.paymentMethod = core::PaymentMethod::DebitCard;
-        else if (pChoice == 4) request.paymentMethod = core::PaymentMethod::UPI_Digital;
-        else request.paymentMethod = core::PaymentMethod::Cash;
+    auto pChoice = promptInt(
+        in, out,
+        "\nSelect Payment Method (1=Cash, 2=Credit Card, 3=Debit Card, 4=UPI/Digital) [1]: ",
+        1, 4, 1);
+    if (!pChoice.has_value()) {
+        return;
     }
-    in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+
+    if (*pChoice == 2) request.paymentMethod = core::PaymentMethod::CreditCard;
+    else if (*pChoice == 3) request.paymentMethod = core::PaymentMethod::DebitCard;
+    else if (*pChoice == 4) request.paymentMethod = core::PaymentMethod::UPI_Digital;
+    else request.paymentMethod = core::PaymentMethod::Cash;
 
     out << "\nExecuting atomic POS transaction...\n";
     try {
@@ -203,31 +362,29 @@ void CliApp::handlePosBilling(std::istream& in, std::ostream& out) {
 
 void CliApp::handleRestock(std::istream& in, std::ostream& out) {
     out << "\n" << TablePrinter::bold(">> Inventory Restock\n");
-    out << "Enter Item ID: ";
-    core::ItemId id = 0;
-    if (!(in >> id)) {
-        in.clear();
-        in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    auto id = promptInt64(in, out, "Enter Item ID: ", 1);
+    if (!id.has_value()) {
         return;
     }
 
-    out << "Enter Quantity to add: ";
-    int qty = 0;
-    if (!(in >> qty) || qty <= 0) {
-        in.clear();
-        in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    auto qty = promptInt(in, out, "Enter Quantity to add: ", 1, 1000000);
+    if (!qty.has_value()) {
         return;
     }
-    in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 
-    out << "Enter Reason (or press Enter for 'Vendor Delivery'): ";
+    out << "Enter Reason [Vendor Delivery Replenishment]: ";
     std::string reason;
-    std::getline(in, reason);
-    if (reason.empty()) reason = "Vendor Delivery Replenishment";
+    if (!readLine(in, reason)) {
+        return;
+    }
+    if (reason.empty()) {
+        reason = "Vendor Delivery Replenishment";
+    }
 
     try {
-        inventoryService_->restock(id, qty, reason, "MANAGER-01");
-        out << TablePrinter::green(">> Successfully restocked " + std::to_string(qty) + " units for Item ID " + std::to_string(id) + ".\n");
+        inventoryService_->restock(*id, *qty, reason, "MANAGER-01");
+        out << TablePrinter::green(">> Successfully restocked " + std::to_string(*qty) +
+                                   " units for Item ID " + std::to_string(*id) + ".\n");
     } catch (const std::exception& e) {
         out << TablePrinter::red(">> Restock failed: " + std::string(e.what()) + "\n");
     }
@@ -235,33 +392,128 @@ void CliApp::handleRestock(std::istream& in, std::ostream& out) {
 
 void CliApp::handleWriteOff(std::istream& in, std::ostream& out) {
     out << "\n" << TablePrinter::bold(">> Stock Write-Off (Damage / Spoilage / Expiry)\n");
-    out << "Enter Item ID: ";
-    core::ItemId id = 0;
-    if (!(in >> id)) {
-        in.clear();
-        in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    auto id = promptInt64(in, out, "Enter Item ID: ", 1);
+    if (!id.has_value()) {
         return;
     }
 
-    out << "Enter Quantity to write off: ";
-    int qty = 0;
-    if (!(in >> qty) || qty <= 0) {
-        in.clear();
-        in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    auto qty = promptInt(in, out, "Enter Quantity to write off: ", 1, 1000000);
+    if (!qty.has_value()) {
         return;
     }
-    in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 
-    out << "Enter Reason (e.g. Expired batch, Water damage): ";
+    out << "Enter Reason [Damaged Goods Write-off]: ";
     std::string reason;
-    std::getline(in, reason);
-    if (reason.empty()) reason = "Damaged Goods Write-off";
+    if (!readLine(in, reason)) {
+        return;
+    }
+    if (reason.empty()) {
+        reason = "Damaged Goods Write-off";
+    }
 
     try {
-        inventoryService_->writeOff(id, qty, reason, "AUDITOR-01");
-        out << TablePrinter::green(">> Successfully wrote off " + std::to_string(qty) + " units for Item ID " + std::to_string(id) + ".\n");
+        inventoryService_->writeOff(*id, *qty, reason, "AUDITOR-01");
+        out << TablePrinter::green(">> Successfully wrote off " + std::to_string(*qty) +
+                                   " units for Item ID " + std::to_string(*id) + ".\n");
     } catch (const std::exception& e) {
         out << TablePrinter::red(">> Write-off failed: " + std::string(e.what()) + "\n");
+    }
+}
+
+void CliApp::handleAddItem(std::istream& in, std::ostream& out) {
+    out << "\n" << TablePrinter::bold(">> Add New Inventory Item\n");
+
+    auto typeChoice = promptInt(in, out, "Item Type (1=Standard, 2=Perishable, 3=Warranty): ", 1, 3);
+    if (!typeChoice.has_value()) {
+        return;
+    }
+
+    auto skuStr = promptNonEmpty(in, out, "SKU (e.g. COMM-BOX-03): ");
+    if (!skuStr.has_value()) {
+        return;
+    }
+
+    auto name = promptNonEmpty(in, out, "Product Name: ");
+    if (!name.has_value()) {
+        return;
+    }
+
+    auto price = promptDouble(in, out, "Base Price: ", 0.0);
+    if (!price.has_value()) {
+        return;
+    }
+
+    auto stock = promptInt(in, out, "Initial Stock Quantity: ", 0, 1000000);
+    if (!stock.has_value()) {
+        return;
+    }
+
+    auto threshold = promptInt(in, out, "Reorder Threshold [5]: ", 0, 1000000, 5);
+    if (!threshold.has_value()) {
+        return;
+    }
+
+    auto catChoice = promptInt(
+        in, out,
+        "Category (1=Grocery, 2=Electronics, 3=Apparel, 4=Home & Kitchen, 5=Healthcare, 6=Automotive, 7=General) [7]: ",
+        1, 7, 7);
+    if (!catChoice.has_value()) {
+        return;
+    }
+
+    core::ItemCategory category = core::ItemCategory::General;
+    switch (*catChoice) {
+        case 1: category = core::ItemCategory::Grocery; break;
+        case 2: category = core::ItemCategory::Electronics; break;
+        case 3: category = core::ItemCategory::Apparel; break;
+        case 4: category = core::ItemCategory::HomeAndKitchen; break;
+        case 5: category = core::ItemCategory::Healthcare; break;
+        case 6: category = core::ItemCategory::Automotive; break;
+        default: category = core::ItemCategory::General; break;
+    }
+
+    auto vendorId = promptInt64(in, out, "Vendor ID (0 for none) [0]: ", 0, 0);
+    if (!vendorId.has_value()) {
+        return;
+    }
+
+    try {
+        std::unique_ptr<domain::Item> newItem;
+        if (*typeChoice == 2) {
+            auto expDateStr = promptNonEmpty(in, out, "Expiry Date (YYYY-MM-DD): ");
+            if (!expDateStr.has_value()) {
+                return;
+            }
+            newItem = std::make_unique<domain::PerishableGood>(
+                0, core::SKU(*skuStr), *name, *price, *stock, *threshold,
+                category, *vendorId, core::DateTime::fromDateString(*expDateStr));
+        } else if (*typeChoice == 3) {
+            auto serial = promptNonEmpty(in, out, "Serial Number: ");
+            if (!serial.has_value()) {
+                return;
+            }
+            auto months = promptInt(in, out, "Warranty Months [12]: ", 0, 1200, 12);
+            if (!months.has_value()) {
+                return;
+            }
+            auto fee = promptDouble(in, out, "Warranty Fee [0.00]: ", 0.0, 0.0);
+            if (!fee.has_value()) {
+                return;
+            }
+            newItem = std::make_unique<domain::WarrantyItem>(
+                0, core::SKU(*skuStr), *name, *price, *stock, *threshold,
+                category, *vendorId, *serial, *months, *fee);
+        } else {
+            newItem = std::make_unique<domain::StandardCommodity>(
+                0, core::SKU(*skuStr), *name, *price, *stock, *threshold,
+                category, *vendorId);
+        }
+
+        core::ItemId newId = inventoryService_->registerItem(*newItem);
+        out << TablePrinter::green(">> Added item '" + *name + "' (SKU: " + *skuStr +
+                                   ", ID: " + std::to_string(newId) + ").\n");
+    } catch (const std::exception& e) {
+        out << TablePrinter::red(">> Failed to add item: " + std::string(e.what()) + "\n");
     }
 }
 
@@ -289,6 +541,49 @@ void CliApp::handleVendors(std::ostream& out) const {
     }
 
     table.print(out);
+}
+
+void CliApp::handleAddVendor(std::istream& in, std::ostream& out) {
+    out << "\n" << TablePrinter::bold(">> Add New Vendor\n");
+
+    auto name = promptNonEmpty(in, out, "Vendor Name: ");
+    if (!name.has_value()) {
+        return;
+    }
+
+    auto email = promptNonEmpty(in, out, "Contact Email: ");
+    if (!email.has_value()) {
+        return;
+    }
+
+    out << "Phone Number (optional): ";
+    std::string phone;
+    if (!readLine(in, phone)) {
+        return;
+    }
+
+    out << "Address (optional): ";
+    std::string address;
+    if (!readLine(in, address)) {
+        return;
+    }
+
+    out << "Payment Terms [Net 30]: ";
+    std::string terms;
+    if (!readLine(in, terms)) {
+        return;
+    }
+    if (terms.empty()) {
+        terms = "Net 30";
+    }
+
+    try {
+        domain::Vendor vendor(0, *name, *email, phone, address, true, terms);
+        core::VendorId id = vendorRepo_->save(vendor);
+        out << TablePrinter::green(">> Added vendor '" + *name + "' (ID: " + std::to_string(id) + ").\n");
+    } catch (const std::exception& e) {
+        out << TablePrinter::red(">> Failed to add vendor: " + std::string(e.what()) + "\n");
+    }
 }
 
 void CliApp::handleAnalytics(std::ostream& out) const {
@@ -401,16 +696,30 @@ void CliApp::handleAuditLogs(std::ostream& out) const {
 
 void CliApp::run(std::istream& in, std::ostream& out) {
     displayBanner(out);
+    displayMainMenu(out);
 
-    bool running = true;
-    while (running) {
-        displayMainMenu(out);
-        int choice = 0;
-        if (!(in >> choice)) {
+    while (true) {
+        out << TablePrinter::cyan("\nSelect [0-9, h]: ");
+        std::string input;
+        if (!readLine(in, input)) {
+            out << "\n";
             break;
         }
+        if (input.empty()) {
+            continue;
+        }
+        if (input == "h" || input == "H") {
+            displayMainMenu(out);
+            continue;
+        }
 
-        switch (choice) {
+        auto choice = parseInt(input);
+        if (!choice.has_value()) {
+            out << TablePrinter::red("Invalid selection. Enter 0-9 or h for help.\n");
+            continue;
+        }
+
+        switch (*choice) {
             case 1:
                 handleListInventory(out);
                 break;
@@ -424,20 +733,25 @@ void CliApp::run(std::istream& in, std::ostream& out) {
                 handleWriteOff(in, out);
                 break;
             case 5:
-                handleVendors(out);
+                handleAddItem(in, out);
                 break;
             case 6:
-                handleAnalytics(out);
+                handleVendors(out);
                 break;
             case 7:
-                handleAuditLogs(out);
+                handleAddVendor(in, out);
                 break;
             case 8:
-                out << TablePrinter::cyan("\nExiting StoreForge POS. Goodbye!\n");
-                running = false;
+                handleAnalytics(out);
                 break;
+            case 9:
+                handleAuditLogs(out);
+                break;
+            case 0:
+                out << TablePrinter::cyan("\nExiting StoreForge POS. Goodbye!\n");
+                return;
             default:
-                out << TablePrinter::red("Invalid selection. Please choose between 1 and 8.\n");
+                out << TablePrinter::red("Invalid selection. Enter 0-9 or h for help.\n");
                 break;
         }
     }

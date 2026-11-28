@@ -115,3 +115,52 @@ sudo systemctl daemon-reload
 sudo systemctl enable storeforge
 sudo systemctl start storeforge
 ```
+
+---
+
+## 5. Live Demo Hosting on Azure App Service
+
+The browser-terminal demo (`demo/Dockerfile`) runs `ttyd` + `storeforge_cli` (SQLite) on port `7681` and is deployed to **Azure App Service for Linux (Custom Container)** on a B1 plan via `.github/workflows/deploy-azure.yml`.
+
+### 5.1 One-Time Azure Setup
+
+```bash
+az group create -n rg-inventrack-demo -l centralindia
+az acr create -g rg-inventrack-demo -n <acrname> --sku Basic
+az appservice plan create -g rg-inventrack-demo -n plan-inventrack --is-linux --sku B1
+az webapp create -g rg-inventrack-demo -p plan-inventrack -n <app-name> \
+  --deployment-container-image-name <acrname>.azurecr.io/inventrack-demo:latest
+az webapp config set -g rg-inventrack-demo -n <app-name> --web-sockets-enabled true --always-on true
+az webapp config appsettings set -g rg-inventrack-demo -n <app-name> \
+  --settings WEBSITES_PORT=7681
+az webapp identity assign -g rg-inventrack-demo -n <app-name>
+```
+
+Grant the web app's managed identity `AcrPull` on the ACR:
+```bash
+PRINCIPAL_ID=$(az webapp identity show -g rg-inventrack-demo -n <app-name> --query principalId -o tsv)
+ACR_ID=$(az acr show -g rg-inventrack-demo -n <acrname> --query id -o tsv)
+az role assignment create --assignee "$PRINCIPAL_ID" --role AcrPull --scope "$ACR_ID"
+```
+
+### 5.2 GitHub Actions OIDC Setup
+
+Create an Entra ID app registration with a federated credential for `repo:<owner>/InvenTrack-CPP:ref:refs/heads/main` (no client secret). Assign:
+- `AcrPush` on the Azure Container Registry
+- `Website Contributor` on the App Service web app
+
+Configure these GitHub repository **Secrets** and **Variables** (and `production` environment if used):
+- **Secrets**: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
+- **Variables**: `ACR_NAME`, `AZURE_WEBAPP_NAME`, `AZURE_RG`
+
+### 5.3 Portfolio Embed & App Service Notes
+
+Embed the demo in your portfolio with a plain `<iframe>` (no CORS or WebSocket proxy setup is required on the portfolio site because `ttyd -I` serves `demo/web/index.html` and the WebSocket from the same origin):
+
+```html
+<iframe src="https://<app-name>.azurewebsites.net/" title="InvenTrack live demo" loading="lazy"></iframe>
+```
+
+- **TLS & Port**: App Service terminates TLS and forwards to `WEBSITES_PORT=7681`.
+- **Keepalive & Limits**: `ttyd -P 30` sends WebSocket pings every 30s (preventing Azure's ~4-minute idle connection timeout), `-m 20` caps concurrent sessions, and `demo/session.sh` enforces a 10-minute (`timeout 600`) cap per session.
+- **Rollback**: `deploy-azure.yml` deploys by `${{ github.sha }}`; to roll back, re-run the workflow on an earlier commit or redeploy a previous SHA tag.

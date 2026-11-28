@@ -16,6 +16,7 @@ endif()
 # Build options
 option(STOREFORGE_BUILD_TESTS "Build GoogleTest test suite" ON)
 option(STOREFORGE_ENABLE_POSTGRES "Enable PostgreSQL libpqxx backend" ON)
+option(STOREFORGE_ENABLE_SQLITE "Enable SQLite3 backend" ON)
 option(STOREFORGE_ENABLE_COVERAGE "Enable code coverage flags" OFF)
 
 if(STOREFORGE_ENABLE_COVERAGE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -79,6 +80,25 @@ if(STOREFORGE_ENABLE_POSTGRES AND LIBPQXX_FOUND_OR_OPTIONAL)
         target_link_libraries(storeforge_lib PUBLIC ${PQXX_LIBRARIES})
     endif()
 endif()
+
+# SQLite3 support & embedded SQL
+if(STOREFORGE_ENABLE_SQLITE)
+    find_package(SQLite3 REQUIRED)
+    target_compile_definitions(storeforge_lib PUBLIC STOREFORGE_HAS_SQLITE=1)
+    target_link_libraries(storeforge_lib PUBLIC SQLite::SQLite3)
+endif()
+
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/sql/sqlite/schema.sql"
+    "${CMAKE_CURRENT_SOURCE_DIR}/sql/sqlite/seed.sql"
+)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/sql/sqlite/schema.sql" STOREFORGE_SQLITE_SCHEMA_SQL)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/sql/sqlite/seed.sql" STOREFORGE_SQLITE_SEED_SQL)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/include/storeforge/db")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/include/storeforge/db/EmbeddedSql.hpp"
+"#pragma once\n\nnamespace storeforge::db {\n\ninline constexpr const char* kSqliteSchemaSql = R\"SQL(${STOREFORGE_SQLITE_SCHEMA_SQL})SQL\";\n\ninline constexpr const char* kSqliteSeedSql = R\"SQL(${STOREFORGE_SQLITE_SEED_SQL})SQL\";\n\n} // namespace storeforge::db\n"
+)
+target_include_directories(storeforge_lib PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
 
 # Executable: StoreForge CLI
 add_executable(storeforge_cli src/main.cpp)

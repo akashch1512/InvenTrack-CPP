@@ -1,6 +1,11 @@
+#include <filesystem>
 #include <iostream>
 #include <memory>
+#include <string>
 #include "storeforge/repo/InMemoryRepositories.hpp"
+#include "storeforge/repo/SqliteRepositories.hpp"
+#include "storeforge/db/SqliteDatabase.hpp"
+#include "storeforge/db/EmbeddedSql.hpp"
 #include "storeforge/service/InventoryService.hpp"
 #include "storeforge/service/BillingService.hpp"
 #include "storeforge/service/AnalyticsService.hpp"
@@ -46,16 +51,67 @@ void seedInitialDemoData(repo::InMemoryItemRepository& itemRepo,
     itemRepo.save(w2);
 }
 
+namespace {
+
+bool sqliteNeedsInitialization(const db::SqliteDatabase& database) {
+    auto stmt = database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='items'");
+    return !stmt.step();
+}
+
+} // namespace
+
 int main(int argc, char* argv[]) {
+    std::string dbPath;
+    bool resetDb = false;
+    bool testRun = false;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--db" && i + 1 < argc) {
+            dbPath = argv[++i];
+        } else if (arg == "--reset") {
+            resetDb = true;
+        } else if (arg == "--test-run") {
+            testRun = true;
+        }
+    }
+
     std::cout << "[StoreForge] Starting Enterprise Retail Inventory and POS Billing System...\n";
 
-    // Setup Storage Repositories (In-Memory by default, fast & thread-safe)
-    auto itemRepo = std::make_shared<repo::InMemoryItemRepository>();
-    auto vendorRepo = std::make_shared<repo::InMemoryVendorRepository>();
-    auto receiptRepo = std::make_shared<repo::InMemoryReceiptRepository>();
-    auto auditRepo = std::make_shared<repo::InMemoryAuditLogRepository>();
+    std::shared_ptr<repo::IItemRepository> itemRepo;
+    std::shared_ptr<repo::IVendorRepository> vendorRepo;
+    std::shared_ptr<repo::IReceiptRepository> receiptRepo;
+    std::shared_ptr<repo::IAuditLogRepository> auditRepo;
+    std::shared_ptr<db::SqliteDatabase> sqliteDb;
 
-    seedInitialDemoData(*itemRepo, *vendorRepo);
+    if (!dbPath.empty()) {
+        if (resetDb) {
+            std::error_code ec;
+            std::filesystem::remove(dbPath, ec);
+            std::filesystem::remove(dbPath + "-wal", ec);
+            std::filesystem::remove(dbPath + "-shm", ec);
+        }
+
+        sqliteDb = std::make_shared<db::SqliteDatabase>(dbPath);
+        if (resetDb || sqliteNeedsInitialization(*sqliteDb)) {
+            sqliteDb->exec(db::kSqliteSchemaSql);
+            sqliteDb->exec(db::kSqliteSeedSql);
+        }
+
+        itemRepo = std::make_shared<repo::SqliteItemRepository>(sqliteDb);
+        vendorRepo = std::make_shared<repo::SqliteVendorRepository>(sqliteDb);
+        receiptRepo = std::make_shared<repo::SqliteReceiptRepository>(sqliteDb);
+        auditRepo = std::make_shared<repo::SqliteAuditLogRepository>(sqliteDb);
+    } else {
+        auto memItemRepo = std::make_shared<repo::InMemoryItemRepository>();
+        auto memVendorRepo = std::make_shared<repo::InMemoryVendorRepository>();
+        seedInitialDemoData(*memItemRepo, *memVendorRepo);
+
+        itemRepo = memItemRepo;
+        vendorRepo = memVendorRepo;
+        receiptRepo = std::make_shared<repo::InMemoryReceiptRepository>();
+        auditRepo = std::make_shared<repo::InMemoryAuditLogRepository>();
+    }
 
     // Instantiate Services
     auto inventoryService = std::make_shared<service::InventoryService>(*itemRepo, *vendorRepo, *auditRepo);
@@ -65,8 +121,8 @@ int main(int argc, char* argv[]) {
     // Initialize & Execute CLI Application
     cli::CliApp app(inventoryService, billingService, analyticsService, vendorRepo);
 
-    // Non-interactive run if --test-run or stdin is redirected/closed
-    if (argc > 1 && std::string(argv[1]) == "--test-run") {
+    // Non-interactive run if --test-run
+    if (testRun) {
         std::cout << "[StoreForge] Test run mode verified. Exiting successfully.\n";
         return 0;
     }

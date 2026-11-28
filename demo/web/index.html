@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>InvenTrack — live demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.min.css">
+  <style>
+    :root {
+      --bg-term: #0d1117;
+      --fg-term: #e6edf3;
+      --fg-muted: #8b949e;
+      --border: #30363d;
+      --surface: #161b22;
+      --accent: #f0b429;
+      --accent-fg: #0d1117;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--fg-term);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .demo-section {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+
+    .demo-header {
+      margin-bottom: 16px;
+    }
+
+    .demo-header h1 {
+      margin: 0 0 6px 0;
+      font-size: 1.35rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .demo-header p {
+      margin: 0;
+      color: var(--fg-muted);
+      font-size: 0.95rem;
+      max-width: 72ch;
+    }
+
+    .demo-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .terminal-card {
+      background: var(--bg-term);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .terminal-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--fg-muted);
+    }
+
+    .terminal-dots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .terminal-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #484f58;
+      display: inline-block;
+    }
+
+    .terminal-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 0 8px;
+    }
+
+    .btn-text {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--fg-term);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 2px 8px;
+      cursor: pointer;
+    }
+
+    .btn-text:hover {
+      border-color: var(--fg-muted);
+    }
+
+    .btn-text:focus-visible,
+    .btn-primary:focus-visible,
+    .btn-run:focus-visible,
+    .chip-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .terminal-stage {
+      position: relative;
+      height: 460px;
+      padding: 10px 12px;
+      background: var(--bg-term);
+    }
+
+    #terminal {
+      width: 100%;
+      height: 100%;
+    }
+
+    .terminal-overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--bg-term);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      z-index: 5;
+    }
+
+    .terminal-overlay[hidden] {
+      display: none;
+    }
+
+    .idle-preview {
+      position: absolute;
+      inset: 14px 16px;
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.4;
+      color: #484f58;
+      text-align: left;
+      overflow: hidden;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .overlay-box {
+      position: relative;
+      z-index: 2;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 22px;
+      max-width: 440px;
+      width: 100%;
+    }
+
+    .overlay-box p {
+      margin: 0 0 14px 0;
+      color: var(--fg-term);
+      font-size: 0.92rem;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      font-family: var(--font-sans);
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 8px 16px;
+      cursor: pointer;
+    }
+
+    .docker-cmd {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-term);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--fg-term);
+      overflow-x: auto;
+      text-align: left;
+    }
+
+    .docker-cmd code {
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .mobile-note {
+      display: none;
+      margin: 8px 0 0 0;
+      font-size: 0.82rem;
+      color: var(--fg-muted);
+    }
+
+    .scenarios-panel h2 {
+      margin: 0 0 10px 0;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .scenario-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .scenario-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      padding: 10px 12px;
+    }
+
+    .scenario-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .scenario-heading {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    .scenario-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--fg-muted);
+      min-width: 16px;
+    }
+
+    .scenario-item.active .scenario-num {
+      color: var(--accent);
+    }
+
+    .scenario-done {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #3fb950;
+      margin-left: 4px;
+    }
+
+    .btn-run {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border: none;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      cursor: pointer;
+    }
+
+    .btn-run:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .scenario-keys {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--fg-muted);
+      margin-bottom: 4px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+
+    kbd {
+      background: var(--bg-term);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--fg-term);
+    }
+
+    .scenario-notice {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--fg-muted);
+    }
+
+    .scenario-chips {
+      display: none;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 4px 0 8px 0;
+    }
+
+    .chip-btn {
+      flex: 0 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--fg-term);
+      font-family: var(--font-sans);
+      font-size: 0.84rem;
+      padding: 6px 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .chip-btn.active {
+      border-color: var(--accent);
+    }
+
+    .demo-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 0.82rem;
+      color: var(--fg-muted);
+    }
+
+    .demo-footer a {
+      color: var(--fg-muted);
+      text-decoration: none;
+    }
+
+    .demo-footer a:hover {
+      color: var(--fg-term);
+      text-decoration: underline;
+    }
+
+    @media (max-width: 1023px) {
+      .demo-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .scenario-chips {
+        display: flex;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .terminal-stage {
+        height: 360px;
+      }
+
+      .mobile-note {
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="demo-section">
+    <header class="demo-header">
+      <h1>InvenTrack — live demo</h1>
+      <p>A C++17 inventory and point-of-sale system. This is the real binary on a private SQLite database. Nothing you do affects anyone else.</p>
+    </header>
+
+    <div class="demo-grid">
+      <div>
+        <div class="terminal-card">
+          <div class="terminal-bar">
+            <div class="terminal-dots" aria-hidden="true">
+              <span class="terminal-dot"></span>
+              <span class="terminal-dot"></span>
+              <span class="terminal-dot"></span>
+            </div>
+            <span class="terminal-title" id="session-title">inventrack — session idle</span>
+            <button type="button" class="btn-text" id="reset-btn" aria-label="Reset session">Reset</button>
+          </div>
+
+          <div class="terminal-stage" id="terminal-stage">
+            <div id="terminal" aria-label="Interactive InvenTrack terminal"></div>
+
+            <div class="terminal-overlay" id="overlay-idle">
+              <pre class="idle-preview" aria-hidden="true">=======================================================================
+   STOREFORGE  -  Enterprise Retail Inventory &amp; POS Billing System
+     InvenTrack · SQLite session · data resets when you close the tab
+=======================================================================
+
+--- Main Menu ---
+  1 Inventory   2 New sale (POS)   3 Restock   4 Write-off
+  5 Add item    6 Vendors          7 Add vendor 8 Analytics
+  9 Audit log   h Help             0 Exit
+
+Select [0-9, h]: _</pre>
+              <div class="overlay-box">
+                <p>Click to launch an isolated SQLite session.</p>
+                <button type="button" class="btn-primary" id="start-btn">Start session</button>
+              </div>
+            </div>
+
+            <div class="terminal-overlay" id="overlay-ended" hidden>
+              <div class="overlay-box">
+                <p>Session ended. Your data was deleted.</p>
+                <button type="button" class="btn-primary" id="restart-btn">Restart</button>
+              </div>
+            </div>
+
+            <div class="terminal-overlay" id="overlay-busy" hidden>
+              <div class="overlay-box">
+                <p>Demo is busy right now — try again in a minute, or run it locally:</p>
+                <div class="docker-cmd">
+                  <code id="docker-cmd-text">docker run -p 7681:7681 inventrack-demo</code>
+                  <button type="button" class="btn-text" id="copy-docker-btn" aria-label="Copy docker command">Copy</button>
+                </div>
+                <button type="button" class="btn-primary" id="retry-btn">Try again</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="mobile-note">Best on a keyboard</p>
+      </div>
+
+      <section class="scenarios-panel" aria-label="Guided scenarios">
+        <h2>Try this</h2>
+        <div class="scenario-chips" id="scenario-chips" aria-label="Quick scenario selector"></div>
+        <ol class="scenario-list" id="scenario-list"></ol>
+      </section>
+    </div>
+
+    <footer class="demo-footer">
+      <span>Sandboxed · SQLite · resets on close · 10 min</span>
+      <a href="https://github.com/akashch1013/InvenTrack-CPP" target="_blank" rel="noopener noreferrer">C++17 · SQLite · GitHub ↗</a>
+    </footer>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js"></script>
+  <script>
+    (function () {
+      const SCENARIOS = [
+        {
+          id: 1,
+          title: 'See the stock',
+          keysLabel: ['1'],
+          keys: ['1\r'],
+          notice: 'Bread is below its reorder point (red).'
+        },
+        {
+          id: 2,
+          title: 'Sell milk at a markdown',
+          keysLabel: ['2', 'PERI-MLK-01', '2', 'DONE', '1'],
+          keys: ['2\r', '\r', '\r', 'PERI-MLK-01\r', '2\r', 'DONE\r', '1\r'],
+          notice: 'Expires tomorrow: 50% off.'
+        },
+        {
+          id: 3,
+          title: 'Restock the bread',
+          keysLabel: ['3', '5', '20', 'Enter'],
+          keys: ['3\r', '5\r', '20\r', '\r'],
+          notice: 'Restocks Artisan Sourdough Loaf and writes RESTOCK audit.'
+        },
+        {
+          id: 4,
+          title: 'Check the audit trail',
+          keysLabel: ['9'],
+          keys: ['9\r'],
+          notice: 'Shows every sale and restock with stock deltas.'
+        },
+        {
+          id: 5,
+          title: 'Try to oversell → rollback',
+          keysLabel: ['2', 'ELEC-LPT-01', '999', 'DONE', '1'],
+          keys: ['2\r', '\r', '\r', 'ELEC-LPT-01\r', '999\r', 'DONE\r', '1\r'],
+          notice: 'InsufficientStockException leaves laptop stock unchanged.'
+        },
+        {
+          id: 6,
+          title: "Read today's revenue",
+          keysLabel: ['8'],
+          keys: ['8\r'],
+          notice: 'Shows reorder alerts, net revenue, and category totals.'
+        }
+      ];
+
+      const encoder = new TextEncoder();
+      const decoder = new TextDecoder();
+
+      const termEl = document.getElementById('terminal');
+      const titleEl = document.getElementById('session-title');
+      const overlayIdle = document.getElementById('overlay-idle');
+      const overlayEnded = document.getElementById('overlay-ended');
+      const overlayBusy = document.getElementById('overlay-busy');
+      const scenarioListEl = document.getElementById('scenario-list');
+      const scenarioChipsEl = document.getElementById('scenario-chips');
+
+      const term = new Terminal({
+        cols: 100,
+        rows: 30,
+        cursorBlink: true,
+        fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+        fontSize: 14,
+        lineHeight: 1.35,
+        theme: {
+          background: '#0d1117',
+          foreground: '#e6edf3',
+          cursor: '#f0b429'
+        }
+      });
+
+      const fitAddon = new FitAddon.FitAddon();
+      term.loadAddon(fitAddon);
+      term.open(termEl);
+      fitAddon.fit();
+
+      let ws = null;
+      let sessionId = '';
+      let hasReceivedOutput = false;
+      let manualReset = false;
+      let scenarioRunning = false;
+
+      function randomSessionId() {
+        return Math.floor(0x1000 + Math.random() * 0xefff).toString(16);
+      }
+
+      function showOverlay(name) {
+        overlayIdle.hidden = name !== 'idle';
+        overlayEnded.hidden = name !== 'ended';
+        overlayBusy.hidden = name !== 'busy';
+      }
+
+      function sendInput(str) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(encoder.encode('0' + str));
+        }
+      }
+
+      function sendResize(cols, rows) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(encoder.encode('1' + JSON.stringify({ columns: cols, rows: rows })));
+        }
+      }
+
+      function connectSession(afterOpen) {
+        if (ws) {
+          manualReset = true;
+          ws.close();
+          ws = null;
+        }
+        manualReset = false;
+        hasReceivedOutput = false;
+        sessionId = randomSessionId();
+        titleEl.textContent = 'inventrack — session ' + sessionId;
+        showOverlay('none');
+        term.reset();
+        term.writeln('Starting a private session\u2026');
+
+        const wsUrl = new URL('ws', location.href);
+        wsUrl.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+
+        ws = new WebSocket(wsUrl.toString(), ['tty']);
+        ws.binaryType = 'arraybuffer';
+
+        ws.addEventListener('open', function () {
+          fitAddon.fit();
+          ws.send(JSON.stringify({ AuthToken: '', columns: term.cols, rows: term.rows }));
+          term.focus();
+          if (typeof afterOpen === 'function') {
+            afterOpen();
+          }
+        });
+
+        ws.addEventListener('message', function (event) {
+          const data = event.data instanceof ArrayBuffer
+            ? new Uint8Array(event.data)
+            : encoder.encode(String(event.data));
+          if (data.length === 0) return;
+          const cmd = String.fromCharCode(data[0]);
+          if (cmd === '0') {
+            if (!hasReceivedOutput) {
+              hasReceivedOutput = true;
+              term.clear();
+            }
+            term.write(data.subarray(1));
+          } else if (cmd === '1') {
+            decoder.decode(data.subarray(1));
+          }
+        });
+
+        ws.addEventListener('close', function () {
+          if (manualReset) {
+            manualReset = false;
+            return;
+          }
+          titleEl.textContent = 'inventrack — session ended';
+          showOverlay(hasReceivedOutput ? 'ended' : 'busy');
+        });
+      }
+
+      function typeWithDelay(chunks) {
+        const chars = [];
+        for (const chunk of chunks) {
+          for (const ch of chunk) {
+            chars.push(ch);
+          }
+        }
+        return new Promise(function (resolve) {
+          let i = 0;
+          function next() {
+            if (i >= chars.length || !ws || ws.readyState !== WebSocket.OPEN) {
+              resolve();
+              return;
+            }
+            sendInput(chars[i++]);
+            setTimeout(next, 40);
+          }
+          setTimeout(next, 250);
+        });
+      }
+
+      async function runScenario(scenario) {
+        if (scenarioRunning) return;
+        scenarioRunning = true;
+        document.querySelectorAll('.scenario-item, .chip-btn').forEach(function (el) {
+          el.classList.toggle('active', Number(el.dataset.id) === scenario.id);
+        });
+
+        const execute = async function () {
+          term.focus();
+          await typeWithDelay(scenario.keys);
+          const itemEl = document.querySelector('.scenario-item[data-id="' + scenario.id + '"] .scenario-done');
+          if (itemEl) itemEl.textContent = '✓';
+          scenarioRunning = false;
+        };
+
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          connectSession(function () {
+            setTimeout(execute, 400);
+          });
+        } else {
+          await execute();
+        }
+      }
+
+      SCENARIOS.forEach(function (sc) {
+        const li = document.createElement('li');
+        li.className = 'scenario-item';
+        li.dataset.id = String(sc.id);
+
+        const keysHtml = sc.keysLabel.map(function (k) {
+          return '<kbd>' + k + '</kbd>';
+        }).join('<span>&rarr;</span>');
+
+        li.innerHTML =
+          '<div class="scenario-top">' +
+            '<div class="scenario-heading">' +
+              '<span class="scenario-num">' + sc.id + '</span>' +
+              '<span>' + sc.title + '</span>' +
+              '<span class="scenario-done" aria-label="Completed"></span>' +
+            '</div>' +
+            '<button type="button" class="btn-run" aria-label="Run scenario ' + sc.id + '">Run</button>' +
+          '</div>' +
+          '<div class="scenario-keys">' + keysHtml + '</div>' +
+          '<p class="scenario-notice">' + sc.notice + '</p>';
+
+        li.querySelector('.btn-run').addEventListener('click', function () {
+          runScenario(sc);
+        });
+        scenarioListEl.appendChild(li);
+
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip-btn';
+        chip.dataset.id = String(sc.id);
+        chip.textContent = sc.id + '. ' + sc.title;
+        chip.addEventListener('click', function () {
+          runScenario(sc);
+        });
+        scenarioChipsEl.appendChild(chip);
+      });
+
+      term.onData(function (data) {
+        sendInput(data);
+      });
+
+      term.onResize(function (size) {
+        sendResize(size.cols, size.rows);
+      });
+
+      term.attachCustomKeyEventHandler(function (ev) {
+        if (ev.key === 'Escape') {
+          term.blur();
+          document.getElementById('reset-btn').focus();
+          return false;
+        }
+        return true;
+      });
+
+      window.addEventListener('resize', function () {
+        fitAddon.fit();
+      });
+
+      document.getElementById('terminal-stage').addEventListener('click', function () {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          term.focus();
+        }
+      });
+
+      document.getElementById('start-btn').addEventListener('click', function () {
+        connectSession();
+      });
+
+      document.getElementById('restart-btn').addEventListener('click', function () {
+        connectSession();
+      });
+
+      document.getElementById('retry-btn').addEventListener('click', function () {
+        connectSession();
+      });
+
+      document.getElementById('reset-btn').addEventListener('click', function () {
+        connectSession();
+      });
+
+      document.getElementById('copy-docker-btn').addEventListener('click', function () {
+        const text = document.getElementById('docker-cmd-text').textContent;
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(text);
+          this.textContent = 'Copied';
+          const btn = this;
+          setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -24,6 +24,7 @@
   - [Polymorphic Item Hierarchy](#polymorphic-item-hierarchy)
 - [Repository Pattern & Storage Abstraction](#repository-pattern--storage-abstraction)
 - [ACID Transactional Guarantees & Rollback](#acid-transactional-guarantees--rollback)
+- [Run locally](#run-locally)
 - [Build and Installation Guide](#build-and-installation-guide)
 - [CLI Walkthrough & Demonstration](#cli-walkthrough--demonstration)
 - [Test Suite (GoogleTest)](#test-suite-googletest)
@@ -350,6 +351,16 @@ try {
     rollbackModifiedStock();
     throw TransactionException("Checkout failed and changes were rolled back");
 }
+```
+
+---
+
+## Run locally
+
+```bash
+cmake -B build -DSTOREFORGE_ENABLE_POSTGRES=OFF && cmake --build build -j
+./build/storeforge_cli --db demo.db
+docker build -f demo/Dockerfile -t inventrack-demo . && docker run -p 7681:7681 inventrack-demo
 ```
 
 ---

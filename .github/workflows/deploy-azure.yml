@@ -1,0 +1,90 @@
+name: Deploy Live Demo to Azure App Service
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'sql/**'
+      - 'demo/**'
+      - 'CMakeLists.txt'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test:
+    name: Build & Test (SQLite)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential libsqlite3-dev
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -S . \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSTOREFORGE_BUILD_TESTS=ON \
+            -DSTOREFORGE_ENABLE_POSTGRES=OFF \
+            -DSTOREFORGE_ENABLE_SQLITE=ON
+
+      - name: Build StoreForge
+        run: |
+          cmake --build build --config Release -j"$(nproc)"
+
+      - name: Run GoogleTest Suite (CTest)
+        run: |
+          ctest --test-dir build --output-on-failure --verbose
+
+      - name: Smoke Test CLI Executable
+        run: |
+          ./build/storeforge_cli --test-run
+
+  deploy:
+    name: Build & Deploy Demo Container
+    needs: test
+    environment: production
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to Azure Container Registry
+        run: |
+          az acr login -n "${{ vars.ACR_NAME }}"
+
+      - name: Build and Push Demo Image
+        run: |
+          IMAGE_BASE="${{ vars.ACR_NAME }}.azurecr.io/inventrack-demo"
+          docker build -f demo/Dockerfile \
+            -t "${IMAGE_BASE}:${{ github.sha }}" \
+            -t "${IMAGE_BASE}:latest" \
+            .
+          docker push "${IMAGE_BASE}:${{ github.sha }}"
+          docker push "${IMAGE_BASE}:latest"
+
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          images: ${{ vars.ACR_NAME }}.azurecr.io/inventrack-demo:${{ github.sha }}
+
+      - name: Smoke Check
+        run: |
+          curl -fsS "https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net/" \
+            --retry 10 --retry-delay 6 -o /dev/null

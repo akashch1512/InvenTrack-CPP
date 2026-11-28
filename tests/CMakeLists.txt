@@ -18,6 +18,9 @@ if(NOT GTest_FOUND)
 endif()
 
 file(GLOB TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+if(NOT STOREFORGE_ENABLE_SQLITE)
+    list(REMOVE_ITEM TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/SqliteRepoTests.cpp")
+endif()
 
 if(TEST_SOURCES)
     add_executable(storeforge_tests ${TEST_SOURCES})
